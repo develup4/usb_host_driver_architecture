@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>USB 드라이버 실험실</title>
-<meta name="claude:search" content="브라우저 안에서 직접 부팅되는 USB 호스트 드라이버 체험 페이지. 노트북 옆면의 USB 포트 5개에 USB 메모리, 키보드, 마우스, 허브를 꽂고 빼면 드라이버가 반응하고 파란 LED가 켜진다. 드라이버와 장치가 주고받는 말을 한국어로 풀어 보여주고, 명령창에서 파일을 읽고 쓴다. USB 시뮬레이터, 에뮬레이터 데모.">
+<meta name="claude:search" content="브라우저 안에서 직접 부팅되는 USB 호스트 드라이버 체험 페이지. 노트북 옆면의 USB 포트 5개에 USB 메모리, 키보드, 마우스, 허브를 꽂고 빼면 드라이버가 반응하고 파란 LED가 켜진다. 드라이버와 장치가 주고받는 말을 한국어로 풀어 보여주고, 명령창에서 파일을 읽고 쓴다. 구조설계서의 유스케이스 단계, 모듈, 후보구조 39개가 실제 실행에 맞춰 켜지고 채택안과 미채택안을 비교한다. USB 시뮬레이터, 에뮬레이터 데모.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
 <style>
@@ -70,6 +70,38 @@ button:disabled{opacity:.45;cursor:default}
 </div></section>
 
 <style>
+#design{padding-block:24px 6px}
+.lead{color:var(--soft);max-width:44em;margin-bottom:14px}
+#ucs{display:flex;gap:8px;overflow-x:auto;padding:3px;margin-inline:-3px}
+#ucs button{flex:none;font-size:15px}#ucs [aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff;font-weight:600}
+.pg,.ca{min-height:32px;padding:2px 10px;font-size:14px;border-radius:6px;color:var(--act);font-weight:400}
+#uctitle{margin:18px 0 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#ucnote{color:var(--soft);font-size:14px;min-height:3em}
+.flow{display:grid;gap:18px;margin-top:8px}@media(min-width:760px){.flow{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}}
+#steps{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;max-height:440px;overflow:auto;position:relative}
+#steps li{padding:9px 12px;border-bottom:1px solid var(--line);color:var(--soft)}#steps li:last-child{border:0}
+#steps p{display:flex;gap:10px;align-items:baseline}#steps i{font:600 14px "IBM Plex Mono",monospace;width:2.2em;flex:none}#steps span{flex:1}#steps time{font:13px "IBM Plex Mono",monospace;flex:none}
+#steps div{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0 2.9em}
+#steps .done{color:var(--ink)}#steps .done i{color:var(--ok)}
+#steps .now{background:var(--deep);color:#fff}#steps .now .ca{color:#fff;background:none;border-color:#ffffff70}
+#steps .skip span{text-decoration:line-through}
+#mods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pk{border:1px solid var(--line);border-radius:10px;padding:10px}.pk b{font-size:14px}.pk div{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pk span{font-size:13px;line-height:1.3;padding:6px 8px;border-radius:6px;border:1px solid var(--line);color:var(--soft)}
+.pk .done{color:var(--ink);border-color:var(--ok)}.pk .now{background:var(--deep);border-color:var(--deep);color:#fff}
+.row2{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+</style>
+<section id="design"><div class="in">
+  <h2>설계서와 나란히 보기</h2>
+  <p class="lead">장치를 꽂거나 뽑으면, 드라이버가 구조설계서의 몇 번 단계를 밟고 있는지 여기에 켜져요.</p>
+  <div id="ucs" role="group" aria-label="유스케이스"></div>
+  <h2 id="uctitle"></h2><p id="ucnote"></p>
+  <div class="flow"><div><ol id="steps" tabindex="0" aria-label="유스케이스 단계"></ol><div class="row2"><button id="replay" type="button">천천히 다시 보기</button></div></div>
+  <div><div id="mods"></div><div class="row2" id="modpg"></div></div></div>
+</div></section>
+
+
+<style>
 main{padding-block:22px 34px}
 .two{display:grid;gap:26px}
 @media(min-width:860px){.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
@@ -105,11 +137,35 @@ footer{border-top:1px solid var(--line);padding-block:18px 30px;color:var(--soft
   </div>
   <section id="try"><h2>이런 것도 해보세요</h2><div id="demos"></div></section>
 </main>
+<style>
+#cands{padding-block:26px 10px}
+#decs h3{font-size:17px;margin:22px 0 8px}
+#decs section{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}#decs h3{grid-column:1/-1}
+#decs article{border:1px solid var(--line);border-radius:10px;padding:14px}
+#decs h4{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+#decs small{flex:none;font-size:13px;font-weight:600;color:var(--ok)}#decs small.changed{color:var(--act)}#decs small.part{color:var(--bad)}
+#decs ul{list-style:none;margin:0 0 10px;padding:0}#decs li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 9px;align-items:center;padding:6px 8px;border-radius:6px;color:var(--soft);font-size:15px}
+#decs li b{font:600 13px "IBM Plex Mono",monospace}#decs li em{font-style:normal;font-size:13px}#decs li.on{color:var(--ink);background:light-dark(#eaf0ff,#17204a);margin-bottom:4px}#decs li.on em{color:var(--ok);font-weight:600}
+#decs li.hit{outline:3px solid #ffb800}
+#decs article>p{font-size:15px;margin-bottom:8px}#decs .live{color:var(--ok);font-weight:600}#decs .live:empty{display:none}
+.ab{margin:10px 0}.ab dl{margin:10px 0 0}.ab dt{font-weight:600;font-size:14px;color:var(--act)}.ab dd{margin:0 0 8px;font-size:15px}.ab .ls{color:var(--soft)}
+#doc{width:min(860px,96vw);max-height:94vh;padding:0;border:0;border-radius:10px;background:#fff;color:#10131f}#doc::backdrop{background:#000a}
+#doc nav{position:sticky;top:0;background:#fff;display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid #d5d9e8}#doc nav b{flex:1;font-size:15px}#doc nav button{background:#fff;border-color:#c4cadb;padding:6px 11px}
+#doc img{display:block;width:100%;aspect-ratio:210/297;background:#f4f5f8}
+</style>
+<section id="cands"><div class="in">
+  <h2>후보구조 39개, 실제로는 어땠나</h2>
+  <p class="lead">채택안은 지금 돌고 있는 드라이버에 들어 있어요. 비교 버튼이 있는 항목은 미채택안이나 설계 원안도 구현해 둬서, 누르면 둘을 번갈아 실행해요.</p>
+  <div id="decs"></div>
+</div></section>
+<dialog id="doc" aria-label="구조설계서 원본"><nav><b id="docno"></b><button id="docprev" type="button">이전</button><button id="docnext" type="button">다음</button><button id="docclose" type="button">닫기</button></nav><img id="docimg" alt=""></dialog>
+
 <footer><div class="in">화면의 LED와 로그는 연출이 아니라 드라이버가 실제로 실행된 결과예요. USB 장치와 컨트롤러는 가상이고, 넣은 파일은 이 브라우저 밖으로 나가지 않아요. 설계: <a href="https://github.com/develup4/usb_host_driver_architecture">구조설계서</a>. PC 에뮬레이터: <a href="https://github.com/copy/v86">v86</a> (BSD-2-Clause).</div></footer>
 
 <script type="module">
 import { createMachine } from "./machine.js";
 import { StorageDevice, KeyboardDevice, MouseDevice, HubDevice, CardReaderDevice } from "./usb.js";
+import { createDesign } from "./design.js";
 import { listFiles, readFile, putFile, shortName } from "./fat16.js";
 
 const $ = id => document.getElementById(id), el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -125,7 +181,7 @@ const ART = {
 const art = d => { let s = ART[d.kind]; if (d.kind === "hub") s += d.ports.map((p, i) => `<rect x="${10 + i * 19}" y="78" width="15" height="13" rx="2" fill="${p.device ? "#3f7bff" : "#0a0d18"}" stroke="#aab2c5"/>`).join(""); return `<svg viewBox="0 0 92 132" aria-hidden="true">${s}${d.rejected ? `<circle cx="74" cy="60" r="13" fill="#b3261e"/><path d="M69 55l10 10M79 55l-10 10" stroke="#fff" stroke-width="3"/>` : ""}</svg>`; };
 
 const images = [], roots = [null, null, null, null, null];
-let machine, files, flash, selected = null, serial = "", busy = false, bootedAt = 0;
+let machine, files, flash, selected = null, busy = false, lastDevice = "";
 
 // ---- 화면
 $("slots").innerHTML = roots.map((_, i) => `<button class="slot" id="slot${i}" aria-label="USB ${i + 1}번 포트"><span class="lamp"></span><span class="hole"></span></button>`).join("");
@@ -201,12 +257,13 @@ function paintTalk() {
 // ---- 꽂기와 뽑기
 function plug(kind, hub = selected?.kind === "hub" ? selected : null) {
   const list = hub ? hub.ports.map(p => p.device) : roots, i = list.findIndex(x => !x); if (i < 0 || !machine) return null;
-  const d = MAKE[kind](); d.trace = trace; d.hub = hub; if (kind === "stick") d.onWrite = () => { if (selected === d) later(); };
+  const d = MAKE[kind](); lastDevice = d.label; d.trace = trace; d.hub = hub; if (kind === "stick") d.onWrite = () => { if (selected === d) later(); };
   if (hub) hub.attach(i, d); else { roots[i] = d; machine.usb.attach(i, d); }
   if (!hub) selected = d; drawPorts(); drawPanel(); return d;
 }
 let pending; const later = () => { clearTimeout(pending); pending = setTimeout(drawPanel, 300); };
 function unplug(d) {
+  lastDevice = d.label;
   const kids = d.kind === "hub" ? d.ports.map(p => p.device).filter(Boolean) : [];
   if (d.hub) d.hub.detach(d.hub.ports.findIndex(p => p.device === d)); else { const i = roots.indexOf(d); if (i < 0) return; roots[i] = null; machine.usb.detach(i); }
   for (const x of [d, ...kids]) if (x.kind === "stick") images.push(x.image);
@@ -216,7 +273,7 @@ const all = () => roots.filter(Boolean).flatMap(d => [d, ...(d.kind === "hub" ? 
 
 // ---- 드라이버가 시리얼로 내보낸 글자
 let screenText = "", lineText = "", termTimer;
-const REASON = { "USB class is not allowed by OS": "허용하지 않은 종류의 장치예요", "device is on the blacklist": "차단 목록에 있는 장치예요", "not enough power": "전력이 부족해요" };
+const REASON = { "USB class is not allowed by OS": "허용하지 않은 종류의 장치예요", "device is on the blacklist": "차단 목록에 있는 장치예요", "no driver for this class, found out after connecting": "연결한 뒤에야 쓸 수 없다는 걸 알았어요", "not enough power": "전력이 부족해요" };
 function onSerial(c) {
   if (c === "\r") return;
   if (c === "\b") { screenText = screenText.slice(0, -1); lineText = lineText.slice(0, -1); } else { screenText += c; if (c === "\n") { onLine(lineText); lineText = ""; } else lineText += c; }
@@ -225,15 +282,15 @@ function onSerial(c) {
 function onLine(s) {
   let m;
   if (/INITIATED/.test(s)) note("드라이버가 켜졌어요. 포트 5개를 지켜보는 중이에요.");
-  if ((m = /addr (\d+) ready in (\d+) ms( \(known)?/.exec(s))) { const d = all().find(x => x.address === +m[1]); if (d) { d.ready = +m[2]; d.known = !!m[3]; d.rejected = null; note(`${d.label} 연결됨. ${d.ready} ms 걸렸어요.`); } }
-  if ((m = /rejected device (\w+):(\w+): (.+)/.exec(s))) { const d = all().find(x => x.pid === parseInt(m[2], 16) && !x.ready && !x.rejected); if (d) { d.rejected = REASON[m[3]] || m[3]; note(`${d.label} 거절됨. ${d.rejected}.`); } }
+  if ((m = /addr (\d+) ready in (\d+) ms( \(known)?/.exec(s))) { const d = all().find(x => x.address === +m[1]); if (d) { d.ready = +m[2]; d.asked = d.requests; d.seenAs = /"([^"]*)"/.exec(s)?.[1]; d.known = !!m[3]; d.rejected = null; note(`${d.label} 연결됨. ${d.ready} ms 걸렸어요.`); } }
+  if ((m = /rejected device (\w+):(\w+): (.+)/.exec(s))) { const d = all().find(x => x.pid === parseInt(m[2], 16) && (!x.ready || /found out/.test(m[3])) && !x.rejected); if (d) { d.rejected = REASON[m[3]] || m[3]; note(`${d.label} 거절됨. ${d.rejected}.`); } }
   if (/HALTED/.test(s)) note("드라이버가 종료됐어요. 다시 켜기를 누르면 부팅해요.");
   if (/ready in|rejected|released/.test(s)) { drawPorts(); drawPanel(); }
 }
 
 // ---- 명령: USB 키보드가 꽂혀 있으면 정말로 USB를 거쳐 입력된다
 const keyboard = () => all().find(d => d.kind === "kbd" && d.ready && !d.ejected);
-function run(line, direct) { const k = !direct && keyboard(); k ? k.type(line + "\n") : machine?.send(line + "\n"); drawRoute(); }
+function run(line, direct) { const k = !direct && keyboard(); k ? k.type(line + "\n") : machine?.send(line + "\n"); design.fileCommand(line); drawRoute(); }
 function drawRoute() { $("route").textContent = keyboard() ? "입력한 글자는 꽂혀 있는 USB 키보드를 거쳐 전달돼요." : "지금은 드라이버에 직접 전달돼요. 키보드를 꽂으면 USB로 입력돼요."; }
 $("cmd").onsubmit = e => { e.preventDefault(); const v = $("line").value.replace(/[^\x20-\x7e]/g, "").trim(); if (v) run(v); $("line").value = ""; };
 const stick = () => all().find(d => d.kind === "stick" && d.ready && !d.ejected);
@@ -256,6 +313,12 @@ const demos = [
 ];
 $("demos").replaceChildren(...demos.map(([t, s, f]) => { const b = el("button", t); b.append(el("span", s)); b.onclick = async () => { if (busy || !machine) return; busy = true; for (const x of $("demos").children) x.disabled = true; try { await f(); } finally { busy = false; for (const x of $("demos").children) x.disabled = false; } }; return b; }));
 
+const design = createDesign({
+  run, plug: k => { selected = null; return plug(k); }, unplug, ensure, until, busy: () => busy || !machine, quiet: () => false,
+  lock: on => { busy = on; for (const x of $("demos").children) x.disabled = on; for (const x of document.querySelectorAll(".ab button")) x.disabled = on; },
+  who: () => lastDevice ? lastDevice + ":" : "드라이버의",
+});
+
 // ---- 켜기
 async function load(name, onBytes) {
   const r = await fetch("./" + name); if (!r.ok) throw new Error(`${name} ${r.status}`);
@@ -265,8 +328,8 @@ async function load(name, onBytes) {
 async function boot() {
   $("power").disabled = true; machine?.stop(); machine = null;
   for (const d of all()) if (d.kind === "stick") images.push(d.image);
-  roots.fill(null); selected = null; screenText = lineText = ""; $("term").textContent = ""; $("talk").replaceChildren(); lastTalk = null; talkQueue = []; drawPorts(); drawPanel(); note("부팅하는 중");
-  machine = await createMachine({ ...files, flash, onSerial, onLeds: l => l.forEach((on, i) => $("slot" + i).firstChild.classList.toggle("on", on)) });
+  roots.fill(null); selected = null; screenText = lineText = ""; $("term").textContent = ""; $("talk").replaceChildren(); lastTalk = null; talkQueue = []; drawPorts(); drawPanel(); lastDevice = ""; design.reset(); note("부팅하는 중");
+  machine = await createMachine({ ...files, flash, onSerial, onDesign: s => design.signal(s), onLeds: l => l.forEach((on, i) => $("slot" + i).firstChild.classList.toggle("on", on)) });
   $("power").disabled = false; drawPorts(); drawRoute();
 }
 $("power").onclick = () => boot().catch(fail);

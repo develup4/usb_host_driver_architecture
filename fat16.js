@@ -42,3 +42,8 @@ export function readFile(d, f) {
     out.set(d.subarray((DATA + (c - 2) * PER) * S, (DATA + (c - 2) * PER) * S + Math.min(PER * S, f.size - n)), n);
   return out;
 }
+export function removeFile(d, name) {
+  const v = new DataView(d.buffer), f = listFiles(d).find(x => x.name === name); if (!f) return;
+  for (let c = f.cluster, n; c >= 2 && c < 0xFFF0; c = n) { n = v.getUint16(FATAT * S + c * 2, true); for (const k of [0, 1]) v.setUint16((FATAT + k * FAT) * S + c * 2, 0, true); }
+  for (let i = 0; i < ROOT; i++) { const at = ROOTAT * S + i * 32, [b, e = ""] = name.split("."); if (String.fromCharCode(...d.subarray(at, at + 11)) === b.padEnd(8) + e.padEnd(3)) d[at] = 0xE5; }
+}

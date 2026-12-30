@@ -8,7 +8,7 @@ const clock = { base: 0, real: 0, running: false };
 const now = () => clock.running ? clock.base + performance.now() - clock.real : clock.base;
 v86.microtick = now;
 
-export async function createMachine({ wasm, driver, flash, onSerial, onLeds }) {
+export async function createMachine({ wasm, driver, flash, onSerial, onLeds, onDesign }) {
   clock.base = 0; clock.running = false;
   const emulator = new V86({
     wasm_fn: async env => (await WebAssembly.instantiate(wasm, env)).instance.exports,
@@ -25,6 +25,9 @@ export async function createMachine({ wasm, driver, flash, onSerial, onLeds }) {
   cpu.vga_memory_read8 = a => a < 0xA1000 ? usb.read8(a) : text[a & 0x1FFFF];
   cpu.vga_memory_write8 = (a, v) => { if (a < 0xA1000) usb.write8(a, v); else { text[a & 0x1FFFF] = v; ledsDirty = true; } };
   const lit = i => text[0x18000 + (3 * 80 + 8 + i * 15) * 2] === 0xDB;
+
+  // 드라이버가 "설계서의 몇 번 단계를 실행했다"고 알리는 포트
+  let mark = ""; cpu.io.register_write(0xE9, {}, b => { if (b === 10) { onDesign(mark); mark = ""; } else mark += String.fromCharCode(b); });
 
   const usb = new OhciController(cpu), hardwareTimers = cpu.run_hardware_timers.bind(cpu);
   cpu.run_hardware_timers = (acpi, t) => Math.min(hardwareTimers(acpi, t), usb.timer(t));
