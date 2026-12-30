@@ -1,9 +1,11 @@
 # USB Host Driver
 
-[usb_host_driver_architecture](https://github.com/develup4/usb_host_driver_architecture) 구조설계서를 실제로 동작하는 코드로 옮긴 것입니다.
+[구조설계서](../docs/usb_host_driver_architecture_final.pdf)를 실제로 동작하는 코드로 옮긴 것입니다.
 운영체제 없이 부팅해서 USB 컨트롤러(OHCI)의 레지스터를 직접 제어합니다. 실물 대신 QEMU 에뮬레이터의 가상 하드웨어에서 돌아갑니다.
 
 ![실행 화면](screenshot.png)
+
+설치 없이 써보려면 [웹 데모](https://develup4.github.io/usb_host_driver_architecture/)를 여세요.
 
 ## 실행
 

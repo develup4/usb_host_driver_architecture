@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+*.pyc
+driver/build/*
+!driver/build/driver.elf
+driver/data/
