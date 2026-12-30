@@ -72,6 +72,18 @@ int kformat(char* out, int cap, const char* fmt, ...);
 void kprintf(const char* fmt, ...);        // 시리얼 + 화면
 void klog(const char* tag, const char* fmt, ...); // [시간] [모듈] 메시지
 void kputc(char c);
+// 설계서의 어느 단계를 지금 실행했는지 0xE9 포트로 알린다. 웹 페이지가 받아서 설계서와 짝지어 보여준다.
+void designStep(const char* useCase, const char* step);
+void designFact(const char* fmt, ...);
+// 후보구조 비교용 스위치. 모두 끄면 채택안, 켜면 설계서의 미채택안(또는 설계 원안)으로 동작한다.
+struct DesignOptions {
+    bool copyOnWrite;     // CA_02: 쓰기 데이터를 Pool에 복사해서 전송
+    bool noFastTrack;     // CA_10: 연결할 때마다 디스크립터를 모두 확인
+    bool addressList;     // CA_12: 빈 주소 목록의 맨 앞을 사용
+    bool allowAll;        // CA_20: 일단 허용하고 거부된 클래스를 기록
+    bool vidPidKey;       // CA_13 원안: Known Device의 키로 VID+PID만 사용
+};
+extern DesignOptions designOptions;
 [[noreturn]] void panic(const char* msg);
 
 namespace screen {

@@ -33,9 +33,13 @@ void MiniOs::handle(const Event& e) {
         MassStorage m(*driver, *d);
         if (m.open()) klog("OS", "addr %u: storage, %u MB", e.address, m.blockCount / 2048);
         else klog("OS", "addr %u: storage did not become ready", e.address);
+    } else if (e.kind == Kind::Connected && d->descriptor.usbClass != 3 && d->descriptor.usbClass != 9) {   // CA_20에서만 여기까지 온다
+        onUnacceptableDevice(d->descriptor.vid, d->descriptor.pid, "no driver for this class, found out after connecting");
+        d->owner->denyClassOf(e.address); kernel::sleepMs(60);
     } else if (e.kind == Kind::Connected) klog("OS", "addr %u: %s connected", e.address, className(d->descriptor.usbClass));
     if (e.kind == Kind::Disconnected) {
         klog("OS", "addr %u: %s unplugged", e.address, className(d->descriptor.usbClass));
+        designStep("05", "3");
         driver->releaseDevice(e.address, false);
         kernel::sleepMs(30);
     }
@@ -76,14 +80,18 @@ void MiniOs::execute(char* s) {
     uint8_t addr = n > 1 ? number(a[1]) : 0;
 
     if (is("help")) kprintf("devices | ls N | cat N FILE | write N FILE TEXT | copy N SRC DST | bench N KB [CHUNK]\neject N [now] | block N | power MA | threads | halt | off     (N = device address)\n");
-    else if (is("devices")) driver->requestUsbDeviceInfo([](UsbDevice& d) {
+    else if (is("devices")) { designStep("06", "1"); designStep("06", "2"); driver->requestUsbDeviceInfo([](UsbDevice& d) {
         kprintf("  addr %3u  %04x:%04x  %-7s  slot %d%s  %3u mA  setup %u ms%s  \"%s\"\n", d.address, d.descriptor.vid, d.descriptor.pid, className(d.descriptor.usbClass),
-                d.rootPort + 1, d.directConnect ? "       " : " (hub) ", d.descriptor.requiredPower, d.setupTimeUs / 1000, d.knownDevice ? " known" : "", d.product); });
+                d.rootPort + 1, d.directConnect ? "       " : " (hub) ", d.descriptor.requiredPower, d.setupTimeUs / 1000, d.knownDevice ? " known" : "", d.product); }); designStep("06", "3"); }
+    else if (is("set") && n > 2) {
+        const struct { const char* name; bool* on; } o[] = {{"ca02", &designOptions.copyOnWrite}, {"ca10", &designOptions.noFastTrack}, {"ca12", &designOptions.addressList}, {"ca20", &designOptions.allowAll}, {"vidpid", &designOptions.vidPidKey}};
+        for (auto& x : o) if (!strcmp(a[1], x.name)) { *x.on = a[2][0] == '1'; kprintf("  %s %s\n", x.name, *x.on ? "on" : "off"); }
+    }
     else if (is("threads")) kernel::printThreads();
     else if (is("halt")) driver->halt();
     else if (is("off")) kernel::exitMachine(0);
     else if (is("power") && n > 1) { power->limit = number(a[1]); kernel::sleepMs(30); kprintf("  power limit %u mA, %u mA available\n", power->total(), power->get()); }
-    else if (is("eject")) driver->releaseDevice(addr, n < 3), kernel::sleepMs(60), drawDevices();
+    else if (is("eject")) designStep("04", "1"), driver->releaseDevice(addr, n < 3), kernel::sleepMs(60), drawDevices();
     else if (is("block")) { UsbDevice* d = driver->device(addr); if (d && d->owner->addToBlacklist(addr)) { klog("OS", "addr %u added to blacklist", addr); driver->releaseDevice(addr, true); } }
     else if (is("ls") || is("cat") || is("write") || is("copy") || is("bench")) {
         UsbDevice* d = driver->device(addr);

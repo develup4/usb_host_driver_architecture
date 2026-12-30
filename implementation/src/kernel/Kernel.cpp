@@ -239,6 +239,12 @@ void klog(const char* tag, const char* f, ...) {
     uint32_t us = (uint32_t)kernel::uptimeUs();
     kprintf("[%4u.%03u] %-9s %s\n", us / 1000000, us / 1000 % 1000, tag, b);
 }
+DesignOptions designOptions;
+void designFact(const char* f, ...) {
+    char b[160]; va_list a; va_start(a, f); vformat(b, sizeof b, f, a); va_end(a);
+    IrqLock l; for (char* p = b; *p; p++) outb(0xE9, *p); outb(0xE9, '\n');
+}
+void designStep(const char* uc, const char* step) { designFact("S %s %s %u", uc, step, (uint32_t)kernel::uptimeUs()); }
 void panic(const char* m) { asm volatile("cli"); kprintf("PANIC: %s\n", m); for (;;) asm volatile("hlt"); }
 
 namespace screen {

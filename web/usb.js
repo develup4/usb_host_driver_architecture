@@ -11,10 +11,10 @@ const hex = (v, n = 4) => v.toString(16).padStart(n, "0");
 
 // ---------------------------------------------------------------- 장치 공통
 export class UsbDevice {
-  constructor({ kind, label, pid, product, iface, endpoints = [], power = 0, attributes = 0x80, deviceClass = 0 }) {
+  constructor({ kind, label, pid, product, iface, endpoints = [], power = 0, attributes = 0x80, deviceClass = 0, release = 1 }) {
     Object.assign(this, { kind, label, product, vid: 0x1209, pid });
     this.trace = () => {};
-    this.deviceDescriptor = [18, 1, 0x10, 1, deviceClass, 0, 0, 64, 0x09, 0x12, pid & 255, pid >> 8, 0, 1, 1, 2, 0, 1];
+    this.deviceDescriptor = [18, 1, 0x10, 1, deviceClass, 0, 0, 64, 0x09, 0x12, pid & 255, pid >> 8, release, 1, 1, 2, 0, 1]; this.requests = 0;
     const eps = endpoints.flatMap(e => [7, 5, e.address, e.type, e.size & 255, e.size >> 8, e.interval || 0]);
     const total = 18 + eps.length;
     this.configDescriptor = [9, 2, total, 0, 1, 1, 0, attributes, power / 2, 9, 4, 0, 0, endpoints.length, ...iface, 0, ...eps];
@@ -22,6 +22,7 @@ export class UsbDevice {
   }
   reset() { this.address = 0; this.configured = 0; this.halted = new Set(); this.stage = null; }
   setup(p) {
+    this.requests++;
     const type = p[0], req = p[1], value = u16(p, 2), index = u16(p, 4), length = u16(p, 6);
     let r = this.standard(type, req, value, index);
     if (r === undefined) r = this.classRequest(type, req, value, index);
@@ -130,6 +131,7 @@ export class StorageDevice extends UsbDevice {
 }
 
 // ---------------------------------------------------------------- 키보드와 마우스
+// 실제로도 QEMU의 키보드와 마우스는 VID/PID가 같다. 그 상황을 그대로 옮겨 둘의 번호를 맞췄다(제품 버전만 다름)
 class HidDevice extends UsbDevice {
   reset() { super.reset(); this.reports = []; }
   classRequest(type) { return type === 0x21 ? [] : STALL; }
@@ -147,7 +149,7 @@ export class KeyboardDevice extends HidDevice {
   report(r) { if (r[2]) { const c = (r[0] ? HIGH : LOW)[r[2] - 4]; this.trace(this, "눌린 키 있니?", c === "\n" ? "Enter" : c === " " ? "Space" : c, true); } }
 }
 export class MouseDevice extends HidDevice {
-  constructor() { super({ kind: "mouse", label: "마우스", pid: 3, product: "Browser Mouse", iface: [3, 1, 2], endpoints: [{ address: 0x81, type: 3, size: 4, interval: 10 }], power: 100 }); }
+  constructor() { super({ kind: "mouse", label: "마우스", pid: 2, release: 2, product: "Browser Mouse", iface: [3, 1, 2], endpoints: [{ address: 0x81, type: 3, size: 4, interval: 10 }], power: 100 }); }
   move(b, dx, dy) { const c = v => Math.max(-127, Math.min(127, Math.round(v))) & 255; if (this.reports.length < 3) this.reports.push([b, c(dx), c(dy), 0]); }
   report(r) { this.trace(this, "움직였니?", `x ${r[1] << 24 >> 24}, y ${r[2] << 24 >> 24}${r[0] ? ", 클릭" : ""}`, true); }
 }

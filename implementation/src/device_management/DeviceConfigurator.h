@@ -17,6 +17,7 @@ public:
     void release(uint8_t address, bool graceful);       // UC_04, 그리고 UC_05의 마지막 단계
     void releaseAll();
     bool addToBlacklist(uint8_t address);
+    void denyClassOf(uint8_t address);                  // CA_20: 연결한 뒤에야 거부가 정해졌을 때
 
     DeviceHashMap connectedDevices;
     DeviceHashSet& knownDevices() { return knownDeviceSet; }
@@ -34,7 +35,8 @@ private:
     bool firstScan = true;
 
     uint8_t allocateAddress();                          // 1~127 라운드 로빈(CA_11)
-    void freeAddress(uint8_t a) { addressSet[a / 32] &= ~(1u << (a % 32)); }
+    uint8_t freedAddresses[127]; int freedCount = 0;    // CA_12 비교용
+    void freeAddress(uint8_t a) { addressSet[a / 32] &= ~(1u << (a % 32)); if (freedCount < 127) freedAddresses[freedCount++] = a; }
     UsbDevice* deviceConfigure(const Port&);
     bool resetPort(const Port&, bool& lowSpeed);
     void disablePort(UsbDevice* hub, int port);

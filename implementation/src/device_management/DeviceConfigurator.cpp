@@ -11,6 +11,13 @@ uint8_t config[1024];
 }
 
 uint8_t DeviceConfigurator::allocateAddress() {
+    if (designOptions.addressList) {
+        auto take = [&](uint8_t a) { addressSet[a / 32] |= 1u << (a % 32); return a; };
+        while (freedCount) { uint8_t a = freedAddresses[--freedCount]; if (!(addressSet[a / 32] >> (a % 32) & 1)) return take(a); }
+        for (uint8_t a = 1; a <= 127; a++) if (!(addressSet[a / 32] >> (a % 32) & 1)) return take(a);
+        return 0;
+    }
+    freedCount = 0;
     for (int n = 0; n < 127; n++) {
         uint8_t a = addressPointer; addressPointer = a == 127 ? 1 : a + 1;
         if (!(addressSet[a / 32] >> (a % 32) & 1)) { addressSet[a / 32] |= 1u << (a % 32); return a; }
@@ -95,6 +102,7 @@ UsbDevice* DeviceConfigurator::deviceConfigure(const Port& port) {
     d->directConnect = !port.hub; d->parent = port.hub; d->parentPort = port.port; d->rootPort = port.rootPort; d->maxPacket0 = 8;
     ResourceGrant grant{}; uint8_t dd[18] = {};
     auto fail = [&](const char* why, bool tellOs) -> UsbDevice* {
+        if (tellOs) designStep("03", "x1");
         klog("Config", "port %d: %s", port.port + (port.hub ? 0 : 1), why);
         if (d->streamPipes[0]) { d->streamPipes[0]->release(); d->streamPipes[0]->inUse = false; }
         if (grant.accepted) resourceNegotiator.release(grant.power, grant.bandwidth);
@@ -105,36 +113,40 @@ UsbDevice* DeviceConfigurator::deviceConfigure(const Port& port) {
     };
 
     // 1~4. 최소 전력 -> 주소 할당
+    designStep("03", "1"); designStep("03", "2");
     messagePipe.supplyMinimumPower(port.hub ? -1 : port.port);
     if (!resetPort(port, d->lowSpeed)) return fail("device did not come up after reset", false);
     if (messagePipe.request({0, 8, d->lowSpeed}, 0x80, GET_DESCRIPTOR, 0x100, 0, dd, 8) != UsbStatus::Ok) return fail("no answer at address 0", false);
+    designStep("03", "3");
     d->maxPacket0 = dd[7];
     uint8_t address = allocateAddress();
     if (!address) return fail("all 127 addresses are in use", true);
     UsbStatus st = messagePipe.allocateAddress({0, d->maxPacket0, d->lowSpeed}, address);
     d->address = address;
     if (st != UsbStatus::Ok) return fail("SET_ADDRESS failed", false);
+    designStep("03", "4"); designFact("A %u", address);
 
     // 5. VID, PID
     if (messagePipe.request(d->control(), 0x80, GET_DESCRIPTOR, 0x100, 0, dd, 18) != UsbStatus::Ok) return fail("cannot read VID/PID", false);
-#ifdef ORIGINAL_DESIGN_KEY                                // make KEY=vidpid : 설계 원안(VID+PID만)과 비교해 보기 위한 빌드
-    Sha1Key key = DeviceHashSet::makeHash(dd + 8, 4);
-#else
-    Sha1Key key = DeviceHashSet::makeHash(dd, 18);
-#endif
+    designStep("03", "5");
+    Sha1Key key = designOptions.vidPidKey ? DeviceHashSet::makeHash(dd + 8, 4) : DeviceHashSet::makeHash(dd, 18);
     keys[d - devices] = key;
     d->descriptor.vid = u16(dd + 8); d->descriptor.pid = u16(dd + 10);
 
     // 6. 차단 목록과 연결 이력 확인. 이력은 Flash에서 다 읽힌 뒤에만 믿을 수 있다
     flashController.waitUntilLoaded();
+    designStep("03", "6"); designFact("H %02x%02x%02x%02x", key.b[0], key.b[1], key.b[2], key.b[3]);
     if (blacklistSet.contains(key)) return fail("device is on the blacklist", true);
     DeviceHashSet::Entry history; bool allowed = false;
-    if (knownDeviceSet.contains(key, &history)) {
+    if (!designOptions.noFastTrack && knownDeviceSet.contains(key, &history)) {
         d->knownDevice = true; d->descriptor = history.descriptor; memcpy(d->product, history.product, 32);
         allowed = classPermission.query(d->descriptor.usbClass, d->descriptor.subClass);
     } else {
+        designStep("03", "6-1");
         if (readFullDescriptor(*d, dd, allowed) != UsbStatus::Ok) return fail("cannot read configuration", false);
+        designStep("03", "6-2");
         readProductName(*d, dd[15]);
+        designStep("03", "6-3");
     }
     if (!allowed) return fail("USB class is not allowed by OS", true);
 
@@ -142,18 +154,22 @@ UsbDevice* DeviceConfigurator::deviceConfigure(const Port& port) {
     // 자체 전원 허브에 꽂힌 장치는 노트북이 아니라 허브의 전력을 쓴다
     d->chargedPower = port.hub && port.hub->descriptor.selfPowered ? 0 : d->descriptor.requiredPower;
     grant = resourceNegotiator.negotiate(d->chargedPower, d->descriptor.requiredBandwidth);
+    designStep("03", "7"); designFact("R %u %u", d->descriptor.requiredPower, d->descriptor.requiredBandwidth);
     if (!grant.accepted) return fail(grant.power < d->chargedPower ? "not enough power" : "not enough bandwidth", true);
     if (messagePipe.request(d->control(), 0x00, SET_CONFIGURATION, d->descriptor.configurationValue, 0) != UsbStatus::Ok) return fail("SET_CONFIGURATION failed", false);
     if (d->descriptor.usbClass == CLASS_HID) messagePipe.request(d->control(), 0x21, SET_IDLE, 0, d->descriptor.interfaceNumber);
 
+    designStep("03", "8");
     // 9~12. LED -> Stream Pipe -> 이력 저장 -> OS 통보
     if (!makeStreamPipe(*d)) return fail("no pipe available", true);
-    if (d->directConnect) led.on(d->rootPort);
+    if (d->directConnect) { led.on(d->rootPort); designStep("03", "9"); } else designStep("03", "x2");
+    designStep("03", "10"); designFact("P %d", pipeBufferPool.lent());
     connectedDevices.addDevice(d);
-    if (!d->knownDevice) { knownDeviceSet.add(key, d->descriptor, d->product); knownDeviceSet.persist(); }
+    if (!d->knownDevice) { knownDeviceSet.add(key, d->descriptor, d->product); knownDeviceSet.persist(); designStep("03", "11"); }
     d->setupTimeUs = (uint32_t)(kernel::uptimeUs() - port.pluggedAtUs);
     klog("Config", "addr %u ready in %u ms%s: %04x:%04x class %02x \"%s\" %u mA", d->address, d->setupTimeUs / 1000,
          d->knownDevice ? " (known device, fast track)" : "", d->descriptor.vid, d->descriptor.pid, d->descriptor.usbClass, d->product, d->descriptor.requiredPower);
+    designStep("03", "12");
     os.notifyNewConnectedDevice(d->address);
     if (d->descriptor.usbClass == CLASS_HUB) startHub(*d);
     return d;
@@ -234,8 +250,10 @@ bool DeviceConfigurator::startHub(UsbDevice& hub) {
 void DeviceConfigurator::disconnected(UsbDevice* d) {
     if (!d || d->removed) return;
     d->removed = true;
+    designStep("05", "1");
     for (auto p : d->streamPipes) if (p) p->abort();
     for (auto& c : d->childs) if (c) { disconnected(c); c = nullptr; }   // 허브가 빠지면 자식도 함께
+    designStep("05", "2");
     os.notifyDisconnectedDevice(d->address);                             // OS가 남은 데이터를 읽고 release를 부른다
 }
 void DeviceConfigurator::release(uint8_t address, bool graceful) {
@@ -243,6 +261,7 @@ void DeviceConfigurator::release(uint8_t address, bool graceful) {
     if (!d) return;
     if (!d->removed) {
         for (auto& c : d->childs) if (c) { uint8_t a = c->address; c = nullptr; release(a, graceful); }
+        designStep("04", "2");
         UsbStatus s = messagePipe.releaseDevice(d->control(), graceful);
         klog("Config", "addr %u detach requested (%s)", address, graceful ? toString(s) : "immediate");
         disablePort(d->parent, d->parentPort);
@@ -252,17 +271,23 @@ void DeviceConfigurator::release(uint8_t address, bool graceful) {
     destroy(d);
 }
 void DeviceConfigurator::destroy(UsbDevice* d) {
+    const char* uc = d->removed ? "05" : "04"; auto step = [&](const char* s4, const char* s5) { designStep(uc, d->removed ? s5 : s4); };
     connectedDevices.removeDevice(d->address);
     for (auto& p : d->streamPipes) if (p) { p->release(); p->inUse = false; p = nullptr; }
-    if (d->directConnect && !rootSlots[d->rootPort]) led.off(d->rootPort);
+    step("3", "4");
+    if (d->directConnect) { if (!rootSlots[d->rootPort]) led.off(d->rootPort); step("4", "5"); } else step("x2", "x1");
     resourceNegotiator.release(d->chargedPower, d->descriptor.requiredBandwidth);
     freeAddress(d->address);
     klog("Config", "addr %u released, %d device(s) left, %d pipe buffer(s) lent", d->address, connectedDevices.size(), pipeBufferPool.lent());
+    step("5", "6"); designFact("P %d", pipeBufferPool.lent());
     d->used = false;
 }
 void DeviceConfigurator::releaseAll() {
     bool any = true;
     while (any) { any = false; uint8_t a = 0; connectedDevices.visit([&](UsbDevice& d) { a = d.address; any = true; }); if (any) release(a, true); }
+}
+void DeviceConfigurator::denyClassOf(uint8_t address) {
+    if (UsbDevice* d = connectedDevices.find(address)) { classPermission.deny(d->descriptor.usbClass); mainThread.post({MainEvent::Release, address, false}); }
 }
 bool DeviceConfigurator::addToBlacklist(uint8_t address) {
     UsbDevice* d = connectedDevices.find(address); if (!d) return false;

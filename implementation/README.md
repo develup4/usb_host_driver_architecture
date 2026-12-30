@@ -34,7 +34,7 @@ Mac에서는 `brew install qemu mtools dosfstools` 뒤 `python3 run.py`를 쓰�
 
 | 설계 | 실제로 해보니 | 바꾼 것 |
 |---|---|---|
-| Known Device의 키는 VID+PID | 가상 키보드와 마우스의 VID/PID가 `0627:0001`로 같아서 마우스가 키보드로 인식됨 (`make clean && make KEY=vidpid`로 재현) | 장치 디스크립터 18바이트 전체를 해시 |
+| Known Device의 키는 VID+PID | 가상 키보드와 마우스의 VID/PID가 `0627:0001`로 같아서 마우스가 키보드로 인식됨 (명령창에서 `set vidpid 1`로 재현) | 장치 디스크립터 18바이트 전체를 해시 |
 | Device HashMap의 키도 VID+PID | 같은 모델 USB 메모리 두 개는 키가 겹침 | 장치마다 유일한 주소를 키로 |
 | 장치가 보내는 데이터를 큐에 쌓아두다가 읽기 요청 때 전달 | USB 장치는 물어보기 전엔 보내지 않음. USB 메모리에 미리 물어보면 준비 상태가 되지 못함 | 벌크는 요청이 있을 때만, 인터럽트 방식은 설계대로 미리 받음 |
 | Device descriptor에서 USB Class 확인 | USB 메모리와 키보드는 이 값이 0이고, 실제 클래스는 인터페이스 쪽에 있음 | 인터페이스 디스크립터를 확인 |

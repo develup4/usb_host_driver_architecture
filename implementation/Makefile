@@ -1,9 +1,6 @@
 CXX = g++
 CXXFLAGS = -m32 -std=c++20 -O2 -Wall -Wextra -Wno-volatile -ffreestanding -fno-exceptions -fno-rtti -fno-threadsafe-statics \
            -fno-stack-protector -fno-pic -fno-pie -mgeneral-regs-only -fno-asynchronous-unwind-tables -fno-tree-loop-distribute-patterns -MMD
-ifeq ($(KEY),vidpid)
-CXXFLAGS += -DORIGINAL_DESIGN_KEY
-endif
 SRC = $(shell find src -name '*.cpp') src/kernel/boot.S
 OBJ = $(SRC:%=build/%.o)
 
