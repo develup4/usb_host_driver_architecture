@@ -11,6 +11,7 @@ USB Host Driver의 구조설계서와, 그 설계를 실제로 동작하는 코�
 ## 디렉토리 구조
 
 ```
+original/           2026-12-29까지의 원본 그대로 (고치지 않음, 아래 "원본 보관" 참고)
 docs/          설계 자료
   usb_host_driver_architecture_final.pdf, .docx    최종 구조설계서
   drafts/      중간 제출본
@@ -70,6 +71,9 @@ make test    # 자동 테스트 16개
 
 ## 참고 URL
 https://www.usb.org/defined-class-codes
+
+## 원본 보관
+[`original/`](original)은 2026년 12월 29일까지 손으로 작성한 코드와 README를 한 글자도 바꾸지 않고 보관한 곳입니다. 원래 README는 [`original/README.md`](original/README.md)에 있고, 같은 시점에 `original` 태그도 달려 있습니다. 이 폴더가 조금이라도 바뀌면 `Protect original` 검사(`.github/workflows/protect-original.yml`)가 실패하고, `CODEOWNERS`로 저장소 주인의 리뷰가 필요하게 해 두었습니다. 새로 고칠 것은 바깥 폴더에 만드세요.
 
 ## License
 GPL license. 웹 데모에 포함된 [v86](https://github.com/copy/v86)은 BSD-2-Clause입니다.
